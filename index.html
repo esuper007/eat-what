@@ -114,7 +114,7 @@ dialog::backdrop{background:#0008}
   </div>
   <div class="filters">
     <label>從哪裡找<select id="fLoc"><option value="gps">目前位置</option><option value="home">家</option><option value="work">公司</option></select></label>
-    <label>距離<select id="fDist"><option value="300">300 公尺</option><option value="500">500 公尺</option><option value="800" selected>800 公尺</option><option value="1500">1.5 公里</option></select></label>
+    <label>距離<select id="fDist"><option value="300">300 公尺</option><option value="500">500 公尺</option><option value="800">800 公尺</option><option value="1000" selected>1 公里</option><option value="1500">1.5 公里</option><option value="2000">2 公里</option><option value="3000">3 公里</option><option value="5000">5 公里</option></select></label>
     <label>類別<select id="fCat"><option value="">不限</option></select></label>
     <label>價位上限<select id="fPrice"><option value="3">不限</option><option value="1">$ 百元內</option><option value="2">$$ 250 內</option></select></label>
     <label style="grid-column:1/-1">模式<select id="fMode"><option value="normal">一般</option><option value="safe">安全牌（只抽 4 星以上）</option><option value="explore">探險（沒去過的優先）</option></select></label>
@@ -259,7 +259,7 @@ async function origin(){const m=$('#fLoc').value;if(m==='gps')return gps();const
 async function osm(c,r){
   const key=`${c.lat.toFixed(3)},${c.lng.toFixed(3)},${r}`,hit=db.cache[key];
   if(hit&&Date.now()-hit.t<CACHE_DAYS*day)return hit.list;
-  const q=`[out:json][timeout:20];(nwr["amenity"~"^(restaurant|fast_food|cafe|food_court)$"]["name"](around:${r},${c.lat},${c.lng}););out center tags;`;
+  const q=`[out:json][timeout:30];(nwr["amenity"~"^(restaurant|fast_food|cafe|food_court)$"]["name"](around:${r},${c.lat},${c.lng}););out center tags;`;
   let data=null;
   for(const u of['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){
     try{const res=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});if(res.ok){data=await res.json();break}}catch(e){}
@@ -333,12 +333,12 @@ function next(){
 function seenList(){const ss=pool.filter(s=>seen.includes(s.id)&&s!==cur);return ss.length?`<div class="card"><b>剛剛抽過的</b>${ss.map(s=>`<div class="row" style="margin-top:8px;align-items:center"><span style="flex:1">${esc(s.name)} <small class="small">${fmtD(s.d)}</small></span><button class="btn sm" data-pickback="${esc(s.id)}">選這家</button></div>`).join('')}</div>`:''}
 const bindBack=()=>$$('[data-pickback]').forEach(b=>b.onclick=()=>{cur=pool.find(p=>p.id===b.dataset.pickback);show()});
 function show(){
-  const s=cur,walk=Math.max(1,Math.round(s.d/80)),left=MAX_REROLL-rerolls;
+  const s=cur,far=s.d>2000,walk=Math.max(1,Math.round(s.d/(far?250:80))),left=MAX_REROLL-rerolls;
   $('#result').innerHTML=`<div class="card slip"><div class="tag">${meal()}食籤 · ${esc(s.cat)}${s.price?' · '+'$'.repeat(s.price):''}</div><h2>${esc(s.name)}</h2>
-  <div class="meta"><span>${fmtD(s.d)} · 走路約 ${walk} 分</span><span>${s.src==='OSM'?'OSM 資料':'我的店家'}</span>${s.hours?`<span>營業 ${esc(s.hours)}</span>`:''}</div>
+  <div class="meta"><span>${fmtD(s.d)} · ${far?'騎車':'走路'}約 ${walk} 分</span><span>${s.src==='OSM'?'OSM 資料':'我的店家'}</span>${s.hours?`<span>營業 ${esc(s.hours)}</span>`:''}</div>
   ${s.why.length?`<div class="why">${esc(s.why.join('、'))}</div>`:''}
   <div class="row"><button class="btn ok" id="ok">OK，就吃這家</button><button class="btn" id="again" ${left?'':'disabled'}>換一家（剩 ${left} 次）</button></div>
-  <div class="row"><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${s.lat},${s.lng}">導航</a><button class="btn" id="share">分享到 LINE</button></div></div>`+(left?'':seenList());
+  <div class="row"><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=${far?'driving':'walking'}&destination=${s.lat},${s.lng}">導航</a><button class="btn" id="share">分享到 LINE</button></div></div>`+(left?'':seenList());
   $('#ok').onclick=()=>{$('#okName').textContent=s.name;$('#okAmt').value='';$('#okPhoto').value='';$('#okDlg').showModal()};
   $('#again').onclick=()=>{if(rerolls<MAX_REROLL){rerolls++;next()}};
   $('#share').onclick=()=>{const text=`今天吃這家：${s.name}（${s.cat}）\nhttps://www.google.com/maps/search/?api=1&query=${s.lat},${s.lng}`;if(navigator.share)navigator.share({text}).catch(()=>{});else location.href='https://line.me/R/share?text='+encodeURIComponent(text)};
