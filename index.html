@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#b3261e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="吃啥">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>今天吃啥</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -165,6 +168,11 @@ dialog::backdrop{background:#0008}
     <b>常用地點</b>
     <p class="small" id="placeInfo"></p>
     <div class="row"><button class="btn" id="setHome">把目前位置設為「家」</button><button class="btn" id="setWork">把目前位置設為「公司」</button></div>
+  </div>
+  <div class="card" id="installCard" hidden>
+    <b>安裝成 App</b>
+    <p class="small">裝到手機主畫面，有自己的圖示、全螢幕開啟。</p>
+    <button class="btn ok" id="installBtn" style="width:100%">安裝「吃啥」</button>
   </div>
   <div class="card">
     <b>備份</b>
@@ -463,6 +471,10 @@ $('#imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text
 
 function render(){renderLog();renderShops();renderSet()}
 $('#go').onclick=start;$('#tube').onclick=start;
+let deferred=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('#installCard').hidden=false});
+$('#installBtn').onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$('#installCard').hidden=true};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();pull();
 }
 </script>
