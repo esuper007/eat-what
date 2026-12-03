@@ -252,23 +252,34 @@ for(const c of CATS){$('#fCat').insertAdjacentHTML('beforeend',`<option>${c}</op
 $$('nav button').forEach(b=>b.onclick=()=>{$$('nav button,.view').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.v).classList.add('on');render()});
 
 // ===== 定位 =====
-const gps=()=>new Promise((ok,no)=>{if(!navigator.geolocation)return no(new Error('這個瀏覽器不支援定位'));navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude}),e=>no(new Error(e.code===1?'定位被拒絕，請到瀏覽器設定允許':'定位失敗，可改用家或公司')),{enableHighAccuracy:true,timeout:12000,maximumAge:60000})});
+const gps=()=>new Promise((ok,no)=>{if(!navigator.geolocation)return no(new Error('這個瀏覽器不支援定位'));navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude}),e=>no(new Error(e.code===1?'定位被拒絕，請到瀏覽器設定允許':'定位失敗，可改用家或公司')),{enableHighAccuracy:false,timeout:10000,maximumAge:300000})});
 async function origin(){const m=$('#fLoc').value;if(m==='gps')return gps();const p=db.places[m];if(!p)throw new Error(`還沒設定「${m==='home'?'家':'公司'}」，請到設定頁`);return p}
 
-// ===== OSM =====
-async function osm(c,r){
-  const key=`${c.lat.toFixed(3)},${c.lng.toFixed(3)},${r}`,hit=db.cache[key];
-  if(hit&&Date.now()-hit.t<CACHE_DAYS*day)return hit.list;
-  const q=`[out:json][timeout:30];(nwr["amenity"~"^(restaurant|fast_food|cafe|food_court)$"]["name"](around:${r},${c.lat},${c.lng}););out center tags;`;
-  let data=null;
-  for(const u of['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){
-    try{const res=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});if(res.ok){data=await res.json();break}}catch(e){}
-  }
-  if(!data){if(hit)return hit.list;throw new Error('OSM 暫時連不上，先用自己的店家')}
-  const list=data.elements.map(e=>{const t=e.tags||{},lat=e.lat??e.center?.lat,lng=e.lon??e.center?.lon;const cu=(t.cuisine||'').split(';').map(s=>CUISINE[s.trim()]).find(Boolean);return{id:'osm'+e.type[0]+e.id,name:t['name:zh']||t.name,cat:cu||(t.amenity==='cafe'?'咖啡甜點':t.amenity==='fast_food'?'小吃':'餐廳'),lat,lng,hours:t.opening_hours||'',src:'OSM'}}).filter(s=>s.lat&&s.name);
-  for(const k in db.cache)if(Date.now()-db.cache[k].t>CACHE_DAYS*day)delete db.cache[k];
-  db.cache[key]={t:Date.now(),list};persist();return list;
+// ===== OSM（以約 2 公里的區塊快取 14 天；同時問多台伺服器，用最快的）=====
+const OSM_EPS=['https://overpass.openstreetmap.fr/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const TILE=0.02,OSM_DAYS=14,osmPending={};
+const tileOf=c=>{const lat=Math.round(c.lat/TILE)*TILE,lng=Math.round(c.lng/TILE)*TILE;return{lat,lng,k:lat.toFixed(2)+','+lng.toFixed(2)}};
+const needR=r=>Math.max(r,1500)+1600;
+const unpack=a=>({id:a[0],name:a[1],cat:a[2],lat:a[3],lng:a[4],hours:a[5]||'',src:'OSM'});
+function osmCached(c,r,stale){const t=tileOf(c),e=db.cache[t.k];return e&&e.R>=needR(r)&&(stale||Date.now()-e.t<OSM_DAYS*day)?e.l.map(unpack):null}
+function osmFetch(c,r){
+  const t=tileOf(c),R=needR(r),pk=t.k+'|'+R;
+  if(osmPending[pk])return osmPending[pk];
+  const q=`[out:json][timeout:25];(nwr["amenity"~"^(restaurant|fast_food|cafe|food_court)$"]["name"](around:${R},${t.lat},${t.lng}););out center tags;`;
+  const ctrls=OSM_EPS.map(()=>new AbortController());
+  const tries=OSM_EPS.map((u,i)=>{const timer=setTimeout(()=>ctrls[i].abort(),20000);return fetch(u,{method:'POST',signal:ctrls[i].signal,body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}}).then(res=>{if(!res.ok)throw new Error(res.status);return res.json()}).then(j=>{if(!Array.isArray(j.elements))throw new Error('bad');return j}).finally(()=>clearTimeout(timer))});
+  const p=new Promise((ok,no)=>{let fails=0;tries.forEach((tp,i)=>tp.then(j=>{ctrls.forEach((c2,k)=>{if(k!==i)c2.abort()});ok(j)},()=>{if(++fails===tries.length)no(new Error('all'))}))})
+  .then(data=>{
+    const l=data.elements.map(e=>{const tg=e.tags||{},lat=e.lat??e.center?.lat,lng=e.lon??e.center?.lon;const cu=(tg.cuisine||'').split(';').map(x=>CUISINE[x.trim()]).find(Boolean);return['osm'+e.type[0]+e.id,tg['name:zh']||tg.name,cu||(tg.amenity==='cafe'?'咖啡甜點':tg.amenity==='fast_food'?'小吃':'餐廳'),lat&&+lat.toFixed(6),lng&&+lng.toFixed(6),tg.opening_hours||'']}).filter(a=>a[1]&&a[3]&&a[4]);
+    for(const k in db.cache)if(!db.cache[k].R||Date.now()-db.cache[k].t>OSM_DAYS*day)delete db.cache[k];
+    const keys=Object.keys(db.cache).sort((a,b)=>db.cache[b].t-db.cache[a].t);keys.slice(14).forEach(k=>delete db.cache[k]);
+    db.cache[t.k]={t:Date.now(),R,l};persist();return l.map(unpack);
+  })
+  .catch(()=>{const old=osmCached(c,r,true);if(old)return old;throw new Error('附近店家暫時下載不到（公共地圖伺服器忙碌），先用自己的店家')})
+  .finally(()=>delete osmPending[pk]);
+  return osmPending[pk]=p;
 }
+const osm=(c,r)=>Promise.resolve(osmCached(c,r)||osmFetch(c,r));
 
 // ===== 天氣 =====
 let wx=load('wx',null);
@@ -313,7 +324,16 @@ async function start(){
   const btn=$('#go');btn.disabled=true;$('#tube').classList.add('shake');$('#result').innerHTML='<p class="msg">搖籤中…</p>';
   try{
     const center=await origin(),r=+$('#fDist').value;
-    const [osmList,w8]=await Promise.all([osm(center,r).catch(e=>{toast(e.message);return[]}),weather(center)]);
+    const wP=Promise.race([weather(center),new Promise(res=>setTimeout(()=>res(null),3000))]);
+    let osmList=osmCached(center,r);
+    if(!osmList){
+      $('#result').innerHTML='<p class="msg">第一次在這一帶抽，正在下載附近店家（約 10～20 秒，之後兩週都會很快）…</p>';
+      const mineNear=db.shops.filter(s=>!s.gone&&s.lat&&dist(center,s)<=r).length;
+      const full=osm(center,r).catch(e=>{toast(e.message);return[]});
+      osmList=mineNear>=5?await Promise.race([full,new Promise(res=>setTimeout(()=>res(null),4000))]):await full;
+      if(osmList===null){osmList=[];toast('附近店家還在下載，這次先從你的店家抽')}
+    }
+    const w8=await wP;
     $('#where').textContent=`${$('#fLoc').selectedOptions[0].text} · 半徑 ${fmtD(r)}`+(w8?` · ${Math.round(w8.temp)}°C${w8.rain?' 下雨':''}`:'');
     const mine=db.shops.filter(s=>!s.gone),names=new Set(mine.map(s=>s.name));
     const cat=$('#fCat').value,mode=$('#fMode').value,pmax=+$('#fPrice').value;
@@ -476,6 +496,7 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;
 $('#installBtn').onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$('#installCard').hidden=true};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();pull();
+setTimeout(async()=>{for(const p of[db.places.home,db.places.work].filter(Boolean)){if(!osmCached(p,1000))await osmFetch(p,1000).catch(()=>{})}},4000);
 }
 </script>
 </body>
