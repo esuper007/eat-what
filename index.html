@@ -196,9 +196,9 @@ dialog::backdrop{background:#0008}
 
 <script>
 {
-const CATS=['飯類便當','麵食','小吃','早餐','火鍋','日式','韓式','西式速食','義式','東南亞','素食','咖啡甜點','餐廳'];
-const CUISINE={rice:'飯類便當',chinese:'飯類便當',taiwanese:'小吃',noodle:'麵食',ramen:'日式',beef_noodle:'麵食',dumpling:'麵食',breakfast:'早餐',hot_pot:'火鍋',japanese:'日式',sushi:'日式',korean:'韓式',burger:'西式速食',american:'西式速食',chicken:'西式速食',fried_chicken:'西式速食',pizza:'義式',italian:'義式',thai:'東南亞',vietnamese:'東南亞',indian:'東南亞',vegetarian:'素食',vegan:'素食',coffee_shop:'咖啡甜點',cake:'咖啡甜點',dessert:'咖啡甜點',bubble_tea:'咖啡甜點'};
-const WARM=['麵食','火鍋'],COOL=['咖啡甜點','日式'];
+const CATS=['飯類便當','麵食','粥類','小吃','早餐','火鍋','日式','韓式','西式速食','義式','東南亞','素食','咖啡甜點','餐廳'];
+const CUISINE={rice:'飯類便當',chinese:'飯類便當',taiwanese:'小吃',noodle:'麵食',ramen:'日式',beef_noodle:'麵食',dumpling:'麵食',congee:'粥類',breakfast:'早餐',hot_pot:'火鍋',japanese:'日式',sushi:'日式',korean:'韓式',burger:'西式速食',american:'西式速食',chicken:'西式速食',fried_chicken:'西式速食',pizza:'義式',italian:'義式',thai:'東南亞',vietnamese:'東南亞',indian:'東南亞',vegetarian:'素食',vegan:'素食',coffee_shop:'咖啡甜點',cake:'咖啡甜點',dessert:'咖啡甜點',bubble_tea:'咖啡甜點'};
+const WARM=['麵食','粥類','火鍋'],COOL=['咖啡甜點','日式'];
 const MAX_REROLL=7,CACHE_DAYS=7,day=864e5;
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
